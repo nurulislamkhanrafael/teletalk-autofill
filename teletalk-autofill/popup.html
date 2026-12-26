@@ -2,17 +2,23 @@
 <meta charset="utf-8">
 <style>
   :root { color-scheme: light dark; }
-  body { width: 300px; margin: 0; padding: 14px; font: 14px/1.5 "Noto Sans Bengali", system-ui, sans-serif; }
+  body { width: 320px; margin: 0; padding: 14px; font: 14px/1.5 "Noto Sans Bengali", system-ui, sans-serif; }
   h1 { font-size: 16px; margin: 0 0 10px; }
-  button { display: block; width: 100%; margin: 6px 0; padding: 9px; font: inherit; border: 1px solid #8888; border-radius: 6px; cursor: pointer; }
+  select, input, button { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px; font: inherit; border: 1px solid #8888; border-radius: 6px; }
+  button { cursor: pointer; }
+  .row { display: flex; gap: 6px; } .row button { margin: 6px 0; }
   #fill { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 700; }
   #msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
-  pre { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+  pre { max-height: 150px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
 </style>
 <h1>টেলিটক ফর্ম অটোফিল</h1>
+<select id="who" aria-label="কার তথ্য"></select>
 <button id="fill">ফর্ম পূরণ করুন</button>
-<button id="save">এই ফর্মের তথ্য Save করুন</button>
+<button id="save">তথ্য Save করুন</button>
 <div id="msg" role="status"></div>
 <details><summary>Save করা তথ্য দেখুন</summary><pre id="view"></pre></details>
-<button id="clear">সব তথ্য মুছুন</button>
+<hr>
+<input id="newName" placeholder="নাম লিখুন (নতুন ব্যক্তি বা নাম বদলের জন্য)" maxlength="40">
+<div class="row"><button id="add">নতুন যোগ</button><button id="rename">নাম বদলান</button></div>
+<button id="del">এই ব্যক্তিকে মুছুন</button>
 <script src="popup.js"></script>

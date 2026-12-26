@@ -1,29 +1,39 @@
 const $ = id => document.getElementById(id);
-const say = text => { $('msg').textContent = text; };
+const say = t => { $('msg').textContent = t; };
+const shown = s => String(s.label ?? s.val ?? s.radio ?? s.check).trim();
+let armDel = false, forceSave = null;
 
-// এই ফাংশন ফর্মের পেজে চলে: পূরণ করা ঘরগুলো পড়ে
-function grab() {
-  const out = {};
+// ---- এই তিনটা ফাংশন ফর্মের পেজে চলে (বাইরের কোনো ভেরিয়েবল ব্যবহার করে না) ----
+// পেজে অন্য ব্যক্তির তথ্য থাকলে (data-tf-profile) আটকে দেয়, যাতে দুজনের তথ্য মিশে না যায়
+function grab(me) {
+  const owner = document.documentElement.dataset.tfProfile;
+  if (owner && owner !== me) return { blocked: owner };
+  const data = {};
   for (const el of document.querySelectorAll('input, select, textarea')) {
     const name = el.name || el.id;
     if (!name || /^(hidden|password|file|submit|button|reset|image)$/.test(el.type)) continue;
-    // captcha আর ঘোষণার টিক প্রতিবার নিজে দিতে হবে
     if (/captcha|vcode|verif|validation|declar|agree/i.test(name + ' ' + el.id)) continue;
-    if (el.type === 'radio') { if (el.checked) out[name] = { radio: el.value }; }
-    else if (el.type === 'checkbox') { if (el.checked) out[name] = { check: el.value }; }
+    if (el.type === 'radio') { if (el.checked) data[name] = { radio: el.value }; }
+    else if (el.type === 'checkbox') { if (el.checked) data[name] = { check: el.value }; }
     else if (el.value.trim()) {
-      out[name] = { val: el.value };
-      if (el.tagName === 'SELECT') out[name].label = el.selectedOptions[0]?.text.trim();
+      data[name] = { val: el.value };
+      if (el.tagName === 'SELECT') data[name].label = el.selectedOptions[0]?.text.trim();
     }
   }
-  return out;
+  return { data };
 }
 
-// এই ফাংশনও ফর্মের পেজে চলে: কয়েক দফায় পূরণ করে, যাতে জেলা বাছার পর উপজেলার তালিকা আসতে পারে
-async function fill(data) {
+function mark(me) { document.documentElement.dataset.tfProfile = me; }
+
+async function fill(data, me) {
+  const owner = document.documentElement.dataset.tfProfile;
+  if (owner && owner !== me) return { blocked: owner };
+  document.documentElement.dataset.tfProfile = me;
   const done = new Set();
+  const total = Object.keys(data).length;
   const fire = el => ['input', 'change', 'blur'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
   for (let pass = 0; pass < 6; pass++) {
+    let changed = false;
     for (const [name, saved] of Object.entries(data)) {
       let els = [...document.getElementsByName(name)];
       if (!els.length && document.getElementById(name)) els = [document.getElementById(name)];
@@ -31,7 +41,7 @@ async function fill(data) {
       const el = toggle ? els.find(e => e.value === (saved.radio ?? saved.check)) : els[0];
       let ok = false;
       if (el && toggle) {
-        if (!el.checked && !el.disabled) el.click();
+        if (!el.checked && !el.disabled) { el.click(); changed = true; }
         ok = el.checked;
       } else if (el) {
         let value = saved.val;
@@ -41,19 +51,21 @@ async function fill(data) {
         }
         if (value !== undefined) {
           const same = () => el.value.toLowerCase() === value.toLowerCase();
-          if (!same() && !el.disabled) { el.value = value; fire(el); }
+          if (!same() && !el.disabled) { el.value = value; fire(el); changed = true; }
           ok = same();
         }
       }
       if (ok) { done.add(name); el.style.outline = '2px solid #16a34a'; }
       else done.delete(name);
     }
+    if (!changed && done.size === total) break;
     await new Promise(resolve => setTimeout(resolve, 700));
   }
   return { count: done.size, missed: Object.keys(data).filter(n => !done.has(n)) };
 }
 
-async function runOnForm(func, args = []) {
+// ---- এখান থেকে পপআপের কাজ ----
+async function runOnForm(func, args) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const host = new URL(tab.url || 'about:blank').hostname;
   if (!/(^|\.)teletalk\.com\.bd$/.test(host)) throw new Error('আগে টেলিটকের আবেদন ফর্মটা খুলুন।');
@@ -61,43 +73,106 @@ async function runOnForm(func, args = []) {
   return result;
 }
 
-const load = async () => (await chrome.storage.local.get('profile')).profile || {};
+async function read() {
+  const s = await chrome.storage.local.get(['people', 'active']);
+  return { people: s.people || {}, active: s.active || null };
+}
+const write = s => chrome.storage.local.set({ people: s.people, active: s.active || null });
+const guard = fn => async () => { try { await fn(); } catch (e) { say(e.message); } };
 
-async function show() {
-  const lines = Object.entries(await load()).map(([k, s]) => `${k}: ${s.label || s.val || s.radio || s.check}`);
-  $('view').textContent = lines.join('\n') || 'এখনো কিছু save করা হয়নি।';
+// প্রতিবার ড্রপডাউনে এখন যার নাম বাছা, তাকেই (নতুন করে স্টোরেজ থেকে পড়ে) ব্যবহার করা হয়
+async function current() {
+  const s = await read();
+  const id = $('who').value;
+  if (!s.people[id]) throw new Error('আগে একজনের নাম যোগ করুন।');
+  return { s, id, person: s.people[id] };
 }
 
-$('save').onclick = async () => {
-  try {
-    const found = await runOnForm(grab);
-    const count = Object.keys(found).length;
-    if (!count) return say('এই পেজে পূরণ করা কোনো ঘর পাওয়া যায়নি।');
-    await chrome.storage.local.set({ profile: { ...await load(), ...found } });
-    say(`${count}টা ঘর save হয়েছে।`);
-    show();
-  } catch (e) { say(e.message); }
-};
+function cleanName(s, exceptId) {
+  const name = $('newName').value.trim().slice(0, 40);
+  if (!name) throw new Error('নামের ঘরে নাম লিখুন।');
+  if (Object.entries(s.people).some(([id, p]) => id !== exceptId && p.name.toLowerCase() === name.toLowerCase()))
+    throw new Error('এই নামে আগেই একজন আছেন।');
+  return name;
+}
 
-$('fill').onclick = async () => {
-  try {
-    const profile = await load();
-    if (!Object.keys(profile).length) return say('আগে একবার ফর্ম পূরণ করে Save করুন।');
-    say('পূরণ হচ্ছে, কয়েক সেকেন্ড অপেক্ষা করুন…');
-    const { count, missed } = await runOnForm(fill, [profile]);
-    say(`${count}টা ঘর পূরণ হয়েছে।` + (missed.length ? `\nমেলেনি: ${missed.join(', ')}` : ''));
-  } catch (e) { say(e.message); }
-};
+async function render(keep) {
+  const { people, active } = await read();
+  const ids = Object.keys(people);
+  $('who').textContent = '';
+  for (const id of ids) $('who').add(new Option(people[id].name, id));
+  $('who').value = people[keep] ? keep : people[active] ? active : ids[0] || '';
+  const p = people[$('who').value];
+  $('fill').textContent = p ? `"${p.name}" দিয়ে ফর্ম পূরণ করুন` : 'ফর্ম পূরণ করুন';
+  $('save').textContent = p ? `"${p.name}"-এর তথ্য Save করুন` : 'তথ্য Save করুন';
+  $('view').textContent = !p ? 'আগে একজনের নাম যোগ করুন।'
+    : Object.entries(p.data).map(([k, v]) => `${k}: ${shown(v)}`).join('\n') || 'এখনো কিছু save করা হয়নি।';
+  armDel = false; forceSave = null;
+  $('del').textContent = 'এই ব্যক্তিকে মুছুন';
+}
 
-// ভুল করে মুছে যাওয়া ঠেকাতে দুইবার চাপতে হয়
-let armed = false;
-$('clear').onclick = async () => {
-  if (!armed) { armed = true; $('clear').textContent = 'নিশ্চিত? আবার চাপুন'; return; }
-  await chrome.storage.local.remove('profile');
-  armed = false;
-  $('clear').textContent = 'সব তথ্য মুছুন';
-  say('সব তথ্য মুছে ফেলা হয়েছে।');
-  show();
-};
+$('who').onchange = guard(async () => {
+  const s = await read(); s.active = $('who').value; await write(s); await render(s.active);
+});
 
-show();
+$('add').onclick = guard(async () => {
+  const s = await read();
+  const name = cleanName(s);
+  const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  s.people[id] = { name, data: {} }; s.active = id;
+  await write(s); $('newName').value = ''; await render(id);
+  say(`"${name}" যোগ হয়েছে। এবার তার ফর্ম পূরণ করে Save করুন।`);
+});
+
+$('rename').onclick = guard(async () => {
+  const { s, id, person } = await current();
+  person.name = cleanName(s, id);
+  await write(s); $('newName').value = ''; await render(id); say('নাম বদলানো হয়েছে।');
+});
+
+$('del').onclick = guard(async () => {
+  const { s, id, person } = await current();
+  if (!armDel) { armDel = true; $('del').textContent = `"${person.name}"-কে মুছবেন? আবার চাপুন`; return; }
+  delete s.people[id]; s.active = Object.keys(s.people)[0] || null;
+  await write(s); await render(); say('মুছে ফেলা হয়েছে।');
+});
+
+$('save').onclick = guard(async () => {
+  const { s, id, person } = await current();
+  const r = await runOnForm(grab, [id]);
+  if (r.blocked) return say(`এই পেজ আগে "${s.people[r.blocked]?.name || 'অন্য একজন'}"-এর তথ্যে ভরা হয়েছে, তাই Save আটকানো হলো। পেজ রিলোড (F5) করে নতুন করে শুরু করুন।`);
+  const keys = Object.keys(r.data);
+  if (!keys.length) return say('এই পেজে পূরণ করা কোনো ঘর পাওয়া যায়নি।');
+  // ভুল ব্যক্তি বাছা হলে আগের তথ্যের সাথে অনেক ঘর মিলবে না, তখন সতর্ক করা হয়
+  const both = keys.filter(k => k in person.data);
+  const diff = both.filter(k => shown(r.data[k]).toLowerCase() !== shown(person.data[k]).toLowerCase());
+  if (both.length >= 5 && diff.length / both.length >= 0.3 && forceSave !== id) {
+    forceSave = id;
+    return say(`⚠️ ফর্মের ${diff.length}টা তথ্য "${person.name}"-এর আগের তথ্যের সাথে মেলে না। ভুল ব্যক্তির নাম বাছা হয়নি তো? ঠিক থাকলে আবার Save চাপুন।`);
+  }
+  person.data = { ...person.data, ...r.data };
+  await write(s);
+  await runOnForm(mark, [id]);
+  await render(id);
+  say(`"${person.name}"-এর ${keys.length}টা ঘর save হয়েছে।`);
+});
+
+$('fill').onclick = guard(async () => {
+  const { s, id, person } = await current();
+  if (!Object.keys(person.data).length) return say(`"${person.name}"-এর কোনো তথ্য এখনো save করা নেই।`);
+  say(`"${person.name}" দিয়ে পূরণ হচ্ছে…`);
+  const r = await runOnForm(fill, [person.data, id]);
+  if (r.blocked) return say(`এই পেজ আগে "${s.people[r.blocked]?.name || 'অন্য একজন'}"-এর তথ্যে ভরা হয়েছে। দুজনের তথ্য মিশে যাওয়া ঠেকাতে আটকানো হলো। পেজ রিলোড (F5) করে আবার চাপুন।`);
+  say(`"${person.name}": ${r.count}টা ঘর পূরণ হয়েছে।` + (r.missed.length ? `\nমেলেনি: ${r.missed.join(', ')}` : ''));
+});
+
+// আগের সংস্করণের একক প্রোফাইল থাকলে সেটা "আগের প্রোফাইল" নামে রেখে দেওয়া হয়
+(async () => {
+  const s = await chrome.storage.local.get(['people', 'profile']);
+  if (!s.people) {
+    const old = s.profile && Object.keys(s.profile).length;
+    await chrome.storage.local.set({ people: old ? { legacy: { name: 'আগের প্রোফাইল', data: s.profile } } : {}, active: old ? 'legacy' : null });
+    await chrome.storage.local.remove('profile');
+  }
+  await render();
+})();

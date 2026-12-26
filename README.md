@@ -1,10 +1,10 @@
-# v1.0: Single profile
+# v2.0: Multiple profiles
 
-**Added:** save a filled Teletalk form and fill it again with one click.
+**Added:** named profiles; add, rename and delete; guards against mixing two people's data.
 
-**Known issues:** one person only. The permanent address can be missed with a "same as present" checkbox, only one box of a checkbox group is kept, and fields sharing a name get mixed up. Use **v3.0** instead.
+**Known issues:** the same three form-filling bugs as v1.0. Use **v3.0** instead.
 
 ## বাংলা
-**যা যোগ হলো:** ফর্ম একবার Save করে পরে এক ক্লিকে পূরণ।
+**যা যোগ হলো:** একাধিক মানুষের আলাদা প্রোফাইল, আর তথ্য মিশে যাওয়া ঠেকানোর ব্যবস্থা।
 
-**সমস্যা:** শুধু একজনের তথ্য রাখা যায়, আর কিছু ঘর ভুল বা বাদ যেতে পারে। **v3.0** ব্যবহার করুন।
+**সমস্যা:** v1.0-এর ঘর পূরণের তিনটা bug এখানেও আছে। **v3.0** ব্যবহার করুন।
