@@ -1,0 +1,4 @@
+*.json
+!manifest.json
+*.zip
+__pycache__/

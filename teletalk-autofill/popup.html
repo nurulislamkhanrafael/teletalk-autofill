@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { width: 300px; margin: 0; padding: 14px; font: 14px/1.5 "Noto Sans Bengali", system-ui, sans-serif; }
+  h1 { font-size: 16px; margin: 0 0 10px; }
+  button { display: block; width: 100%; margin: 6px 0; padding: 9px; font: inherit; border: 1px solid #8888; border-radius: 6px; cursor: pointer; }
+  #fill { background: #0f766e; border-color: #0f766e; color: #fff; font-weight: 700; }
+  #msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+  pre { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+</style>
+<h1>টেলিটক ফর্ম অটোফিল</h1>
+<button id="fill">ফর্ম পূরণ করুন</button>
+<button id="save">এই ফর্মের তথ্য Save করুন</button>
+<div id="msg" role="status"></div>
+<details><summary>Save করা তথ্য দেখুন</summary><pre id="view"></pre></details>
+<button id="clear">সব তথ্য মুছুন</button>
+<script src="popup.js"></script>

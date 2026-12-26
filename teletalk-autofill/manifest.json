@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "টেলিটক ফর্ম অটোফিল",
+  "version": "1.0",
+  "description": "টেলিটক চাকরির ফর্মের তথ্য একবার save করে পরে এক ক্লিকে পূরণ করুন।",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html" }
+}
