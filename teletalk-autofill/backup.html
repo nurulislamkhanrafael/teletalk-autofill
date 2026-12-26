@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Backup: টেলিটক অটোফিল</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { max-width: 460px; margin: 32px auto; padding: 0 16px; font: 15px/1.6 "Noto Sans Bengali", system-ui, sans-serif; }
+  button, input { font: inherit; padding: 8px 12px; }
+  #msg { font-weight: 700; margin: 16px 0; }
+</style>
+<h2>১. Backup নামান</h2>
+<button id="export">সবার তথ্যের backup ডাউনলোড করুন</button>
+<h2>২. Backup থেকে ফিরিয়ে আনুন</h2>
+<input type="file" id="file" accept=".json">
+<div id="msg" role="status"></div>
+<p>ফিরিয়ে আনলে আগের কোনো তথ্য মোছে বা বদলায় না। backup ফাইলে NID ও মোবাইলসহ সব তথ্য খোলা থাকে, তাই কাউকে দেবেন না।</p>
+<script src="backup.js"></script>

@@ -8,19 +8,22 @@ let armDel = false, forceSave = null;
 function grab(me) {
   const owner = document.documentElement.dataset.tfProfile;
   if (owner && owner !== me) return { blocked: owner };
-  const data = {};
+  const data = {}, unchecked = [];
   for (const el of document.querySelectorAll('input, select, textarea')) {
     const name = el.name || el.id;
     if (!name || /^(hidden|password|file|submit|button|reset|image)$/.test(el.type)) continue;
     if (/captcha|vcode|verif|validation|declar|agree/i.test(name + ' ' + el.id)) continue;
-    if (el.type === 'radio') { if (el.checked) data[name] = { radio: el.value }; }
-    else if (el.type === 'checkbox') { if (el.checked) data[name] = { check: el.value }; }
+    // একই নামের একাধিক checkbox বা ঘর থাকলে প্রতিটার আলাদা চাবি
+    const i = [...document.getElementsByName(name)].indexOf(el);
+    const key = el.type === 'checkbox' ? `${name}::${el.value}` : el.type !== 'radio' && i > 0 ? `${name}::${i}` : name;
+    if (el.type === 'radio') { if (el.checked) data[key] = { radio: el.value }; }
+    else if (el.type === 'checkbox') { if (el.checked) data[key] = { check: el.value }; else unchecked.push(key, name); }
     else if (el.value.trim()) {
-      data[name] = { val: el.value };
-      if (el.tagName === 'SELECT') data[name].label = el.selectedOptions[0]?.text.trim();
+      data[key] = { val: el.value };
+      if (el.tagName === 'SELECT') data[key].label = el.selectedOptions[0]?.text.trim();
     }
   }
-  return { data };
+  return { data, unchecked };
 }
 
 function mark(me) { document.documentElement.dataset.tfProfile = me; }
@@ -34,11 +37,15 @@ async function fill(data, me) {
   const fire = el => ['input', 'change', 'blur'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
   for (let pass = 0; pass < 6; pass++) {
     let changed = false;
-    for (const [name, saved] of Object.entries(data)) {
-      let els = [...document.getElementsByName(name)];
-      if (!els.length && document.getElementById(name)) els = [document.getElementById(name)];
+    // Chrome তথ্য বর্ণানুক্রমে ফেরত দেয়, তাই পেজে যে ক্রমে ঘর আছে সেই ক্রমে পূরণ করা হয়
+    const order = [...document.querySelectorAll('input, select, textarea')].map(e => e.name || e.id);
+    const at = key => order.indexOf(key.split('::')[0]);
+    for (const [name, saved] of Object.entries(data).sort((a, b) => at(a[0]) - at(b[0]))) {
+      const [field, n] = name.split('::');
+      let els = [...document.getElementsByName(field)];
+      if (!els.length && document.getElementById(field)) els = [document.getElementById(field)];
       const toggle = 'radio' in saved || 'check' in saved;
-      const el = toggle ? els.find(e => e.value === (saved.radio ?? saved.check)) : els[0];
+      const el = toggle ? els.find(e => e.value === (saved.radio ?? saved.check)) : els[n || 0];
       let ok = false;
       if (el && toggle) {
         if (!el.checked && !el.disabled) { el.click(); changed = true; }
@@ -137,6 +144,8 @@ $('del').onclick = guard(async () => {
   await write(s); await render(); say('মুছে ফেলা হয়েছে।');
 });
 
+$('backup').onclick = () => chrome.tabs.create({ url: 'backup.html' });
+
 $('save').onclick = guard(async () => {
   const { s, id, person } = await current();
   const r = await runOnForm(grab, [id]);
@@ -151,6 +160,7 @@ $('save').onclick = guard(async () => {
     return say(`⚠️ ফর্মের ${diff.length}টা তথ্য "${person.name}"-এর আগের তথ্যের সাথে মেলে না। ভুল ব্যক্তির নাম বাছা হয়নি তো? ঠিক থাকলে আবার Save চাপুন।`);
   }
   person.data = { ...person.data, ...r.data };
+  for (const k of r.unchecked) if (person.data[k] && 'check' in person.data[k]) delete person.data[k];
   await write(s);
   await runOnForm(mark, [id]);
   await render(id);
